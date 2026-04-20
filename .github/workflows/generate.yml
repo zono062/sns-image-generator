@@ -1,0 +1,46 @@
+name: Generate SNS Images
+
+on:
+  # 30分おきに自動実行（UTC基準）
+  schedule:
+    - cron: '*/30 * * * *'
+  # GitHub の Actions タブから手動実行も可能
+  workflow_dispatch:
+
+# 同時に複数回走らないようにする（cron と手動実行がかぶっても安全）
+concurrency:
+  group: generate-sns-images
+  cancel-in-progress: false
+
+jobs:
+  generate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci --no-audit --no-fund
+        # package-lock.json が無い初回のみ、以下にフォールバックしても良い:
+        # run: npm install --no-audit --no-fund
+
+      - name: Install Playwright Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: Run generator
+        env:
+          GOOGLE_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_SERVICE_ACCOUNT_JSON }}
+          SPREADSHEET_ID: ${{ secrets.SPREADSHEET_ID }}
+          INPUT_FOLDER_ID: ${{ secrets.INPUT_FOLDER_ID }}
+          OUTPUT_FOLDER_ID: ${{ secrets.OUTPUT_FOLDER_ID }}
+          # シート名を固定したい場合は Secrets か Variables で上書き可能
+          # SHEET_NAME: ${{ vars.SHEET_NAME }}
+        run: node src/index.js
